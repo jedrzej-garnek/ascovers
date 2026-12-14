@@ -107,11 +107,50 @@ def symmetric_power_basis(cover, tensor_power, threshold=8):
     return result
 
 
+def independent_indices(list_of_polynomials):
+    functions = list(list_of_polynomials)
+    if not functions:
+        return []
+
+    first = functions[0]
+    R = first.numerator().parent() if first.parent().is_field() else first.parent()
+    F = R.base_ring()
+    K = R.fraction_field()
+
+    fractions = [K(f) for f in functions]
+    denominators = [f.denominator() for f in fractions]
+
+    # prefix[j] is the product of the denominators before index j.
+    prefix = [R.one()]
+    for denominator in denominators:
+        prefix.append(prefix[-1] * denominator)
+
+    # Multiply each numerator by all denominators except its own.
+    coefficients = [{} for _ in fractions]
+    suffix = R.one()
+    for j in reversed(range(len(fractions))):
+        polynomial = fractions[j].numerator() * prefix[j] * suffix
+        coefficients[j] = polynomial.dict()
+        suffix *= denominators[j]
+
+    monomials = sorted({exponent for coeffs in coefficients for exponent in coeffs})
+    if not monomials:
+        return []
+
+    zero = F.zero()
+    M = matrix(F, [
+        [coeffs.get(exponent, zero) for coeffs in coefficients]
+        for exponent in monomials
+    ])
+    return list(M.pivots())
+
 def canonical_ideal(cover, tensor_power, threshold=8):
     '''Return a basis for the degree-``tensor_power`` canonical ideal component.'''
     base_field = cover.base_ring
     symmetric_basis = symmetric_power_basis(cover, tensor_power, threshold=threshold)
-    poly_basis = cover.holo_polydifferentials_basis(tensor_power, threshold=threshold)
+    list_of_polynomials = [omega.multiply().form.function for omega in symmetric_basis]
+    independent_polynomials_indices = independent_indices(list_of_polynomials)
+    poly_basis = [symmetric_basis[i].multiply() for i in independent_polynomials_indices]
     if not symmetric_basis:
         return []
     if not poly_basis:
